@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Locations — How Far Is It?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Grandstander:wght@800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --paper: #f4ecd8;
+    --paper-2: #ebe0c4;
+    --ink: #1d2447;
+    --ink-soft: #3e4675;
+    --coral: #e96b4a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    padding: 30px 40px 60px;
+  }
+  h1 { font-family: 'Grandstander', sans-serif; font-weight: 800; margin: 0 0 4px; font-size: 38px; letter-spacing: -0.02em; }
+  .lede { color: var(--ink-soft); margin: 0 0 8px; }
+  .meta { color: var(--ink-soft); font-size: 13px; margin-bottom: 18px; }
+  a { color: var(--coral); }
+  .grid {
+    display: grid; gap: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+  .card {
+    background: #fff7e3; border-radius: 18px; padding: 16px;
+    box-shadow: 0 3px 0 rgba(29,36,71,0.06);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .card h2 { font-family: 'Grandstander', sans-serif; font-weight: 800; font-size: 18px; margin: 0; }
+  .card .short { color: var(--coral); font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; font-size: 13px; }
+  .row dt { color: var(--ink-soft); font-weight: 700; min-width: 78px; }
+  .row dd { margin: 0; flex: 1; font-family: 'JetBrains Mono', monospace; word-break: break-all; }
+  .map { width: 100%; height: 180px; border-radius: 12px; background: #dde3ea; overflow: hidden; }
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    background: var(--paper-2); color: var(--ink);
+  }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .links a {
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: var(--paper-2); color: var(--coral); text-decoration: none;
+  }
+  .header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 18px;
+    margin-bottom: 18px;
+  }
+  .header a {
+    font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 999px;
+    background: var(--ink); color: #fff; text-decoration: none;
+  }
+  .note {
+    background: #fff7e3; border-left: 4px solid var(--coral); padding: 14px 18px;
+    border-radius: 10px; margin-bottom: 24px; font-size: 14px;
+  }
+  code { font-family: 'JetBrains Mono', monospace; background: var(--paper-2); padding: 1px 6px; border-radius: 4px; font-size: 90%; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>Locations</h1>
+    <p class="lede">Source of truth for every destination. Edit <code>locations.js</code> to update.</p>
+  </div>
+  <a href="index.html">← back to app</a>
+</div>
+
+<div class="note">
+  The app reads this list at load. Use the in-app <strong>Dev portal</strong> for per-user tweaks
+  (they persist in this browser's local storage). To change the defaults for everyone, edit
+  <code>locations.js</code>. Each entry's <code>links</code> array surfaces in the arrival screen.
+</div>
+
+<div id="meta" class="meta"></div>
+<p class="meta">Maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+<div id="grid" class="grid"></div>
+
+<script src="locations.js"></script>
+<script>
+  const grid = document.getElementById('grid');
+  const meta = document.getElementById('meta');
+  meta.textContent = `Home: ${window.HOME.join(', ')} · ${window.LOCATIONS.length} locations`;
+
+function fmtMiles(m) {
+  if (m === 0) return '0';
+  const sf = (x) => Number(x.toPrecision(3)).toString();
+
+  const scales = [
+    [1e30, ' nonillion mi'],
+    [1e27, ' octillion mi'],
+    [1e24, ' septillion mi'],
+    [1e21, ' sextillion mi'],
+    [1e18, ' quintillion mi'],
+    [1e15, ' quadrillion mi'],
+    [1e12, ' trillion mi'],
+    [1e9,  ' billion mi'],
+    [1e6,  ' million mi']
+  ];
+
+  for (const [div, unit] of scales) {
+    if (m >= div) return sf(m / div) + unit;
+  }
+
+  if (m >= 1000) return Math.round(m).toLocaleString() + ' mi';
+  if (m >= 1)    return sf(m) + ' mi';
+  return sf(m * 5280) + ' ft';
+}
+
+  for (const loc of window.LOCATIONS) {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const isGeo = loc.mapId === 'geo';
+    const hasCoords = loc.from && loc.to;
+
+    card.innerHTML = `
+      <div>
+        <div class="short">${loc.id} · ${loc.mode || '—'}</div>
+        <h2>${loc.label}</h2>
+      </div>
+      <div class="pill">${fmtMiles(loc.miles)}</div>
+      ${hasCoords ? `<div class="map" id="map-${loc.id}"></div>` : ''}
+      <dl style="margin:0; display: grid; gap: 4px;">
+        ${loc.from ? `<div class="row"><dt>from</dt><dd>${loc.fromLabel || ''} <br/>${loc.from.join(', ')}</dd></div>` : ''}
+        ${loc.to ? `<div class="row"><dt>to</dt><dd>${loc.toLabel || ''} <br/>${loc.to.join(', ')}</dd></div>` : ''}
+        ${loc.fact ? `<div class="row"><dt>fact</dt><dd style="font-family:inherit">${loc.fact}</dd></div>` : ''}
+        ${loc.photo ? `<div class="row"><dt>photo</dt><dd>${loc.photo}</dd></div>` : ''}
+      </dl>
+      ${loc.links && loc.links.length ? `
+        <div>
+          <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:6px">links</div>
+          <div class="links">
+            ${loc.links.map(l => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('')}
+          </div>
+        </div>` : ''}
+    `;
+    grid.appendChild(card);
+
+    if (hasCoords) {
+      // Tiny Leaflet preview
+      requestAnimationFrame(() => {
+        const el = document.getElementById('map-' + loc.id);
+        const m = L.map(el, {
+          attributionControl: false, zoomControl: false,
+          dragging: false, scrollWheelZoom: false, doubleClickZoom: false,
+          touchZoom: false, keyboard: false, tap: false,
+        });
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+        }).addTo(m);
+        const line = L.polyline([loc.from, loc.to], { color: '#e96b4a', weight: 3, opacity: 0.6, dashArray: '4 6' }).addTo(m);
+        L.circleMarker(loc.from, { radius: 5, color: '#fff', weight: 2, fillColor: '#e96b4a', fillOpacity: 1 }).addTo(m);
+        L.circleMarker(loc.to,   { radius: 5, color: '#fff', weight: 2, fillColor: '#1d2447', fillOpacity: 1 }).addTo(m);
+        m.fitBounds(line.getBounds(), { padding: [16, 16] });
+      });
+    }
+  }
+</script>
+
+</body>
+</html>
